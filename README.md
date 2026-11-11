@@ -2,6 +2,8 @@
 
 A small Obsidian plugin built for the "Study OS" study vault: links clicked from Study OS Home dashboards and hubs always open in a new tab.
 
+On mobile the plugin stays inactive, so links follow Obsidian's standard behavior there.
+
 ## Install via BRAT
 
 1. Install the **BRAT** community plugin in Obsidian and enable it.

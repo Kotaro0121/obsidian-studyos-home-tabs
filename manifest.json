@@ -1,9 +1,9 @@
 {
   "id": "studyos-home-tabs",
   "name": "StudyOS Home Tabs",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "minAppVersion": "1.0.0",
-  "description": "Always opens links clicked from Study OS Home dashboards and hubs in a new tab.",
+  "description": "Always opens links clicked from Study OS Home dashboards and hubs in a new tab. Inactive on mobile.",
   "author": "Study OS",
   "isDesktopOnly": false
 }

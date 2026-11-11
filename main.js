@@ -1,7 +1,11 @@
-const { Plugin } = require("obsidian");
+const { Plugin, Platform } = require("obsidian");
 
 module.exports = class StudyOSHomeTabsPlugin extends Plugin {
   onload() {
+    // モバイルでは新しいタブで開く挙動を無効化する（標準の挙動に委ねる）
+    if (Platform.isMobile) {
+      return;
+    }
     this.registerDomEvent(document, "click", (evt) => {
       // 修飾キー（Cmd, Ctrl, Shift, Alt）が押されている場合はObsidian標準の挙動に委ねる
       if (evt.metaKey || evt.ctrlKey || evt.shiftKey || evt.altKey) {
