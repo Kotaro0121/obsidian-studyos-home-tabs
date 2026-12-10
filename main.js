@@ -1,4 +1,4 @@
-const { Plugin, Platform } = require("obsidian");
+const { Plugin, Platform, MarkdownView } = require("obsidian");
 
 // Hearth のホーム画面のビュータイプ（Hearth が registerView しているもの）
 const HEARTH_VIEW_TYPE = "hearth-home-view";
@@ -18,6 +18,20 @@ module.exports = class StudyOSHomeTabsPlugin extends Plugin {
       this.app.workspace.onLayoutReady(checkEmptyLeaf);
       // リンクの横取りは下でデスクトップと共通に登録する（モバイルでも新しいタブで開く）。
     }
+
+    // デスクトップ・モバイル共通：教材書架のノートは、開いたらリーディングビューにする。
+    // file-open はリンククリック・ファイルエクスプローラ・検索など全経路で発火するため、
+    // どの開き方でも適用される。適用は「開いた瞬間」だけで、編集（ソース）モードのとき
+    // のみ切り替えるので、本人が後から手動で編集ビューへ戻す操作は妨げない。
+    this.registerEvent(this.app.workspace.on("file-open", (file) => {
+      if (!file || !file.name.includes("教材書架")) {
+        return;
+      }
+      const view = this.app.workspace.getActiveViewOfType(MarkdownView);
+      if (view && view.file === file && view.getMode() === "source") {
+        view.setMode("preview");
+      }
+    }));
 
     // デスクトップ・モバイル共通：内部リンクを「メインエリアの新しいタブ」で開く。
     // openLinkText の "tab" 指定はアクティブなリーフのタブグループに開くため、
