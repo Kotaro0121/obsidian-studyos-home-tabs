@@ -4,6 +4,8 @@ A small Obsidian plugin built for the "Study OS" study vault: links clicked from
 
 On mobile, link clicks open in a new tab in the main area as well. The plugin also watches for leftover empty tabs on mobile and replaces them with the Hearth home screen, which Hearth's own new-tab replacement can miss there.
 
+Only note links (and PDFs, which are handed to PDF++) are intercepted. Links to attachments that Obsidian cannot display itself — such as `.docx`, `.xlsx`, or `.zip` files — are left alone, so they open in their default app as usual.
+
 ## Install via BRAT
 
 1. Install the **BRAT** community plugin in Obsidian and enable it.

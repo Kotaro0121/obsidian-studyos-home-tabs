@@ -63,13 +63,26 @@ module.exports = class StudyOSHomeTabsPlugin extends Plugin {
         }
       }
 
+      // 横取りの対象はノートリンク（拡張子なし、または .md）と PDF のみ。
+      // docx・xlsx・zip 等、Obsidian 内に表示手段がない添付ファイルは、ここで早期 return して
+      // Obsidian 標準の処理（既定のアプリで開く）に委ねる。preventDefault で標準処理を
+      // 止めてしまうと、リーフ経由では何も開けず「開けない」状態になるため。
+      // 画像・音声等の添付ファイルも同様に標準の処理へ委ねる。
+      const targetPath = href.split("#")[0];
+      const lowerTarget = targetPath.toLowerCase();
+      const isPdf = lowerTarget.endsWith(".pdf");
+      const lastSegment = targetPath.split("/").pop() || "";
+      const isNote = !lastSegment.includes(".") || lowerTarget.endsWith(".md");
+      if (!isPdf && !isNote) {
+        return;
+      }
+
       // ノートはメインエリアの新しいタブ、PDFはPDF++の既存タブ再利用・配置設定に委ねる
       evt.preventDefault();
       evt.stopPropagation();
       evt.stopImmediatePropagation();
 
-      const targetPath = href.split("#")[0];
-      if (targetPath.toLowerCase().endsWith(".pdf")) {
+      if (isPdf) {
         // 第3引数を指定するとPDF++のsingleTabForSinglePDF処理を迂回する。
         this.app.workspace.openLinkText(href, sourcePath);
       } else {
