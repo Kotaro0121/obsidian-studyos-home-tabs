@@ -8,8 +8,7 @@ module.exports = class StudyOSHomeTabsPlugin extends Plugin {
     this.hearthHandledLeaves = new WeakSet();
 
     if (Platform.isMobile) {
-      // モバイルではリンク横取りは無効のまま（標準の挙動に委ねる）。
-      // 代わりに、新規の空タブが残っていたら Hearth ホームに置き換える処理だけを担う。
+      // モバイル：新規の空タブが残っていたら Hearth ホームに置き換える（v1.1.0 から継続）。
       // Hearth 本体の置き換え判定は active-leaf-change で走るが、モバイルでは
       // 空タブの状態が確定する前に発火して空振りするため、レイアウト確定後の
       // layout-change で判定し直す。
@@ -17,11 +16,14 @@ module.exports = class StudyOSHomeTabsPlugin extends Plugin {
       this.registerEvent(this.app.workspace.on("layout-change", checkEmptyLeaf));
       // 起動時点で既に空タブがアクティブな場合に備える
       this.app.workspace.onLayoutReady(checkEmptyLeaf);
-      return;
+      // リンクの横取りは下でデスクトップと共通に登録する（モバイルでも新しいタブで開く）。
     }
 
-    // デスクトップは従来どおり：リンクを新しいタブで開く。
-    // 新規タブの Hearth 置き換えは Hearth 本体の replaceNewTabs に委ね、ここでは扱わない。
+    // デスクトップ・モバイル共通：内部リンクを「メインエリアの新しいタブ」で開く。
+    // openLinkText の "tab" 指定はアクティブなリーフのタブグループに開くため、
+    // 右側の分割（PDF 側）にフォーカスがあると新しいタブが右側にできてしまう。
+    // そのため openInMainTab で rootSplit 先頭グループを基点にタブを作り、開く場所を固定する。
+    // 新規タブの Hearth 置き換えは、デスクトップでは Hearth 本体の replaceNewTabs に委ねる。
     this.registerDomEvent(document, "click", (evt) => {
       // 修飾キー（Cmd, Ctrl, Shift, Alt）が押されている場合はObsidian標準の挙動に委ねる
       if (evt.metaKey || evt.ctrlKey || evt.shiftKey || evt.altKey) {
@@ -61,7 +63,7 @@ module.exports = class StudyOSHomeTabsPlugin extends Plugin {
         }
       }
 
-      // ノートは新しいタブ、PDFはPDF++の既存タブ再利用・配置設定に委ねる
+      // ノートはメインエリアの新しいタブ、PDFはPDF++の既存タブ再利用・配置設定に委ねる
       evt.preventDefault();
       evt.stopPropagation();
       evt.stopImmediatePropagation();
@@ -71,9 +73,28 @@ module.exports = class StudyOSHomeTabsPlugin extends Plugin {
         // 第3引数を指定するとPDF++のsingleTabForSinglePDF処理を迂回する。
         this.app.workspace.openLinkText(href, sourcePath);
       } else {
-        this.app.workspace.openLinkText(href, sourcePath, "tab");
+        this.openInMainTab(href, sourcePath);
       }
     }, true); // capture = true
+  }
+
+  // ノートリンクを、メインエリア（rootSplit の先頭タブグループ）の新しいタブで開く
+  openInMainTab(href, sourcePath) {
+    const workspace = this.app.workspace;
+    // iterateRootLeaves は rootSplit の走査順に呼ばれるため、最初に得られるリーフは
+    // 先頭グループ（メイン側）のリーフ。それをアクティブにしてから新しいタブを作ると、
+    // タブはメイン側のグループにできる。
+    let anchor = null;
+    workspace.iterateRootLeaves((leaf) => {
+      if (!anchor) {
+        anchor = leaf;
+      }
+    });
+    if (anchor) {
+      workspace.setActiveLeaf(anchor, { focus: false });
+    }
+    const leaf = workspace.getLeaf("tab");
+    leaf.openLinkText(href, sourcePath);
   }
 
   // モバイル専用：直近の空タブが残っていたら Hearth ホームに置き換える
