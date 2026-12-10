@@ -2,7 +2,7 @@
 
 A small Obsidian plugin built for the "Study OS" study vault: links clicked from Study OS Home dashboards and hubs always open in a new tab.
 
-On mobile the plugin stays inactive, so links follow Obsidian's standard behavior there.
+On mobile, link clicks follow Obsidian's standard behavior (the new-tab handling stays desktop-only). Instead, the plugin watches for leftover empty tabs on mobile and replaces them with the Hearth home screen, which Hearth's own new-tab replacement can miss there.
 
 ## Install via BRAT
 
