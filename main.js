@@ -27,10 +27,26 @@ module.exports = class StudyOSHomeTabsPlugin extends Plugin {
       if (!file || !file.name.includes("教材書架")) {
         return;
       }
-      const view = this.app.workspace.getActiveViewOfType(MarkdownView);
-      if (view && view.file === file && view.getMode() === "source") {
-        view.setMode("preview");
-      }
+      // モバイルでは file-open の時点で編集モード側の内部状態
+      // （currentMode.setEphemeralState）が未初期化のことがあり、
+      // view.setMode("preview") を即時に呼ぶと例外で白画面になる。
+      // 少し待ってから、リーフの view state 経由で切り替える。
+      window.setTimeout(() => {
+        try {
+          const view = this.app.workspace.getActiveViewOfType(MarkdownView);
+          if (!view || view.file !== file || view.getMode() !== "source") {
+            return;
+          }
+          const state = Object.assign({}, view.getState(), {
+            file: file.path,
+            mode: "preview",
+          });
+          view.leaf.setViewState({ type: "markdown", state, active: true });
+        } catch (e) {
+          // 切替に失敗してもノート自体は開ける状態を保つ
+          console.warn("StudyOS Home Tabs: reading view switch skipped", e);
+        }
+      }, 350);
     }));
 
     // デスクトップ・モバイル共通：内部リンクを「メインエリアの新しいタブ」で開く。
@@ -86,7 +102,7 @@ module.exports = class StudyOSHomeTabsPlugin extends Plugin {
       const lowerTarget = targetPath.toLowerCase();
       const isPdf = lowerTarget.endsWith(".pdf");
       const lastSegment = targetPath.split("/").pop() || "";
-      const isNote = !lastSegment.includes(".") || lowerTarget.endsWith(".md");
+      const isNote = !lastSegment.includes(".") || lowerTarget.endsWith(".md") || lowerTarget.endsWith(".canvas") || lowerTarget.endsWith(".base");
       if (!isPdf && !isNote) {
         return;
       }
