@@ -1,10 +1,14 @@
-const { Plugin, Platform, MarkdownView } = require("obsidian");
+const { Plugin, Platform, MarkdownView, PluginSettingTab, Setting } = require("obsidian");
 
 // Hearth のホーム画面のビュータイプ（Hearth が registerView しているもの）
 const HEARTH_VIEW_TYPE = "hearth-home-view";
 
+const DEFAULT_SETTINGS = { openMode: "right" };
+
 module.exports = class StudyOSHomeTabsPlugin extends Plugin {
-  onload() {
+  async onload() {
+    this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+    this.addSettingTab(new StudyOSHomeTabsSettingTab(this.app, this));
     this.hearthHandledLeaves = new WeakSet();
 
     if (Platform.isMobile) {
@@ -16,7 +20,7 @@ module.exports = class StudyOSHomeTabsPlugin extends Plugin {
       this.registerEvent(this.app.workspace.on("layout-change", checkEmptyLeaf));
       // 起動時点で既に空タブがアクティブな場合に備える
       this.app.workspace.onLayoutReady(checkEmptyLeaf);
-      // リンクの横取りは下でデスクトップと共通に登録する（モバイルでも新しいタブで開く）。
+      // リンクの横取りは下でデスクトップと共通に登録する。
     }
 
     // デスクトップ・モバイル共通：教材書架のノートは、開いたらリーディングビューにする。
@@ -49,11 +53,10 @@ module.exports = class StudyOSHomeTabsPlugin extends Plugin {
       }, 350);
     }));
 
-    // デスクトップ・モバイル共通：内部リンクを「メインエリアの新しいタブ」で開く。
-    // openLinkText の "tab" 指定はアクティブなリーフのタブグループに開くため、
-    // 右側の分割（PDF 側）にフォーカスがあると新しいタブが右側にできてしまう。
-    // そのため openInMainTab で rootSplit 先頭グループを基点にタブを作り、開く場所を固定する。
-    // 新規タブの Hearth 置き換えは、デスクトップでは Hearth 本体の replaceNewTabs に委ねる。
+    // デスクトップ・モバイル共通：内部リンクの開き方は設定（既定は右側分割）。
+    // 以前は常にメインエリアの新しいタブへ横取りしていたため、PDF++ 側で
+    // 「右側に開く」に設定しても効かなかった（設定できないバグの実体）。
+    // PDF は PDF++ の配置設定（paneTypeForFirstPDFLeaf 等）に委ねる。
     this.registerDomEvent(document, "click", (evt) => {
       // 修飾キー（Cmd, Ctrl, Shift, Alt）が押されている場合はObsidian標準の挙動に委ねる
       if (evt.metaKey || evt.ctrlKey || evt.shiftKey || evt.altKey) {
@@ -61,6 +64,12 @@ module.exports = class StudyOSHomeTabsPlugin extends Plugin {
       }
       // 左クリック（またはタップ）以外は無視
       if (evt.button !== 0 && evt.button !== undefined) {
+        return;
+      }
+
+      // 設定画面・モーダル内のリンクは横取りしない（PDF++ 等の設定画面の
+      // 説明文リンクや操作を壊さないため）。
+      if (evt.target.closest(".modal, .vertical-tab-content, .setting-item")) {
         return;
       }
 
@@ -107,7 +116,7 @@ module.exports = class StudyOSHomeTabsPlugin extends Plugin {
         return;
       }
 
-      // ノートはメインエリアの新しいタブ、PDFはPDF++の既存タブ再利用・配置設定に委ねる
+      // ノートは設定どおり（既定は右側分割）、PDFはPDF++の既存タブ再利用・配置設定に委ねる
       evt.preventDefault();
       evt.stopPropagation();
       evt.stopImmediatePropagation();
@@ -115,10 +124,43 @@ module.exports = class StudyOSHomeTabsPlugin extends Plugin {
       if (isPdf) {
         // 第3引数を指定するとPDF++のsingleTabForSinglePDF処理を迂回する。
         this.app.workspace.openLinkText(href, sourcePath);
-      } else {
+      } else if (this.settings.openMode === "tab") {
         this.openInMainTab(href, sourcePath);
+      } else if (this.settings.openMode === "current") {
+        this.app.workspace.openLinkText(href, sourcePath, false);
+      } else {
+        this.openInRightSplit(href, sourcePath);
       }
     }, true); // capture = true
+  }
+
+  // ノートリンクを右側分割で開く。既に右側グループがあればそのリーフを
+  // 再利用し（分割を増やし続けない）、なければメイン左側から縦分割を作る。
+  // 画面の狭い iPhone では分割せず新しいタブにフォールバックする。
+  openInRightSplit(href, sourcePath) {
+    const workspace = this.app.workspace;
+    if (Platform.isPhone) {
+      this.openInMainTab(href, sourcePath);
+      return;
+    }
+    const leaves = [];
+    workspace.iterateRootLeaves((leaf) => leaves.push(leaf));
+    if (!leaves.length) {
+      workspace.openLinkText(href, sourcePath, "split");
+      return;
+    }
+    const firstParent = leaves[0].parent;
+    const rightLeaves = leaves.filter((leaf) => leaf.parent !== firstParent);
+    if (rightLeaves.length) {
+      // 右側グループの直近リーフ（なければ最後のリーフ）を再利用する
+      const recent = workspace.getMostRecentLeaf(workspace.rootSplit);
+      const target = rightLeaves.includes(recent) ? recent : rightLeaves[rightLeaves.length - 1];
+      workspace.setActiveLeaf(target, { focus: true });
+      target.openLinkText(href, sourcePath);
+      return;
+    }
+    const leaf = workspace.createLeafBySplit(leaves[0], "vertical", false);
+    leaf.openLinkText(href, sourcePath);
   }
 
   // ノートリンクを、メインエリア（rootSplit の先頭タブグループ）の新しいタブで開く
@@ -158,3 +200,27 @@ module.exports = class StudyOSHomeTabsPlugin extends Plugin {
     leaf.setViewState({ type: HEARTH_VIEW_TYPE });
   }
 };
+
+class StudyOSHomeTabsSettingTab extends PluginSettingTab {
+  constructor(app, plugin) {
+    super(app, plugin);
+    this.plugin = plugin;
+  }
+
+  display() {
+    const { containerEl } = this;
+    containerEl.empty();
+    new Setting(containerEl)
+      .setName("ノートリンクの開き方")
+      .setDesc("PDFリンクはPDF++の設定（右側に開く等）に従います。iPhoneでは右側分割の代わりに新しいタブで開きます。")
+      .addDropdown((dropdown) => dropdown
+        .addOption("right", "右側分割")
+        .addOption("tab", "メインエリアの新しいタブ")
+        .addOption("current", "現在のタブ")
+        .setValue(this.plugin.settings.openMode)
+        .onChange(async (value) => {
+          this.plugin.settings.openMode = value;
+          await this.plugin.saveData(this.plugin.settings);
+        }));
+  }
+}
